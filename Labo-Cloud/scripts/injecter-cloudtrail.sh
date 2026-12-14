@@ -40,7 +40,13 @@ mkdir -p "$(dirname "$CIBLE")"
 touch "$CIBLE"
 
 N=$(jq '.Records | length' "$SOURCE")
-jq -c '.Records[] | {integration: "aws", aws: (. + {source: "cloudtrail"})}' "$SOURCE" >> "$CIBLE"
+# Les champs à null sont retirés : le décodeur JSON de Wazuh les transforme en
+# texte « null », ce qui crée des conflits de types dans l'indexeur (le même
+# champ est un objet dans un événement et du texte dans un autre) et fait
+# rejeter des événements sans avertissement.
+jq -c '.Records[]
+       | walk(if type == "object" then with_entries(select(.value != null)) else . end)
+       | {integration: "aws", aws: (. + {source: "cloudtrail"})}' "$SOURCE" >> "$CIBLE"
 
 echo "$N événements ajoutés à $CIBLE"
 echo "Patientez environ une minute, puis cherchez-les dans le tableau de bord Wazuh."
